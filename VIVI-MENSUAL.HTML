@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIVI MENSUAL - Viajero Getsemani</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box} body{font-family:Arial,sans-serif;background:#f6f7f9;margin:0;padding:14px}
+h1{text-align:center;color:#1a4de8;font-size:22px;margin:4px}
+.sub{text-align:center;color:#666;font-size:13px}
+.card{background:#fff;border-radius:12px;padding:14px;margin:12px auto;max-width:1150px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:800px){.grid3{grid-template-columns:1fr}}
+.filebox{border:2px dashed #ccc;border-radius:10px;padding:10px;text-align:center;background:#fafafa;margin-top:8px}
+.filebox input{width:100%}
+.ok{color:#0d652d;font-weight:bold;font-size:12px}
+select,input[type=month]{padding:10px;border-radius:20px;border:1px solid #ddd;width:100%}
+button{border:0;padding:11px 18px;border-radius:20px;font-weight:bold;cursor:pointer}
+.btn-blue{background:#1a4de8;color:#fff;width:100%}.btn-green{background:#0d652d;color:#fff}
+.diag{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
+@media(max-width:800px){.diag{grid-template-columns:repeat(2,1fr)}}
+.stat{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px}
+.stat b{font-size:24px;display:block}.red b{color:#c62828}.green b{color:#0d652d}
+table{width:100%;border-collapse:collapse;font-size:12px;background:#fff}
+th,td{border-bottom:1px solid #eee;padding:8px;text-align:left}
+th{color:#666;font-size:11px}
+.rojo{background:#ffebee;color:#c62828;font-weight:bold}.verde{background:#e8f5e9;color:#0d652d;font-weight:bold}
+.pill{padding:3px 8px;border-radius:20px;font-size:11px;background:#fff3e0;border:1px solid #ffcc80;display:inline-block;margin:2px}
+#debug{background:#fff8e1;border:1px solid #ffcc00;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;margin-top:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tabs button{background:#eee}.tabs button.active{background:#1a4de8;color:#fff}
+</style>
+</head>
+<body>
+<h1>VIVI MENSUAL - Vigía Viajero</h1>
+<p class="sub">Revisa TODAS las reservas y TODOS los pagos del mes - No solo del día</p>
+
+<div class="card">
+  <label><b>1. ¿Qué mes quieres auditar?</b></label>
+  <input type="month" id="mes" value="2026-11">
+  <p style="font-size:12px;color:#666">El programa filtra solo las reservas con fecha de ingreso dentro de ese mes. Si tu archivo trae todo el año, igual solo te muestra ese mes.</p>
+
+  <div class="grid3">
+    <div><b>📄 Informe de Reservas del MES - Cloudbeds</b><br><small>reservations - *.xlsx - Todo el mes</small><div class="filebox"><input type="file" id="fRes" accept=".csv,.xlsx,.xls"><div id="mRes" class="ok"></div></div></div>
+    <div><b>📄 Informe de Estancias del MES</b><br><small>Titulares + acompañantes de todo el mes</small><div class="filebox"><input type="file" id="fEst" accept=".csv,.xlsx,.xls"><div id="mEst" class="ok"></div></div></div>
+    <div><b>📄 Hoopy del MES</b><br><small>Registro Hoopy de todo el mes</small><div class="filebox"><input type="file" id="fHoopy" accept=".csv,.xlsx,.xls"><div id="mHoopy" class="ok"></div></div></div>
+  </div>
+
+  <div class="grid3" style="margin-top:12px">
+    <div><b>🧾 Transacciones Cloudbeds del MES</b><br><small>Todos los pagos registrados en Cloudbeds</small><div class="filebox"><input type="file" id="fTransC" accept=".csv,.xlsx,.xls"><div id="mTC" class="ok"></div></div></div>
+    <div><b>🏦 Banco / Baneo del MES</b><br><small>Detallado del banco - Vouchers + AUT</small><div class="filebox"><input type="file" id="fTransB" accept=".csv,.xlsx,.xls"><div id="mTB" class="ok"></div></div></div>
+    <div style="display:flex;flex-direction:column;justify-content:end;gap:8px"><button class="btn-blue" onclick="analizarMes()">🔍 ANALIZAR TODO EL MES</button><button class="btn-green" onclick="exportarMes()">⬇️ Exportar reporte mensual a Excel</button></div>
+  </div>
+  <div id="debug">Sube los archivos del mes y dale Analizar. Aquí te va a decir qué columnas encontró en tu archivo, para que veas que sí lo leyó.</div>
+</div>
+
+<div class="card">
+  <h3>📊 Resumen del Mes <span id="mesLabel"></span></h3>
+  <div class="diag">
+    <div class="stat"><b id="sTotal">0</b><span>Total reservas del mes</span></div>
+    <div class="stat red"><b id="sProb">0</b><span>Con problemas</span></div>
+    <div class="stat green"><b id="sOk">0</b><span>Completas / OK</span></div>
+    <div class="stat red"><b id="sSinCerrar">0</b><span>Sin cerrar - salida ya pasó</span></div>
+    <div class="stat"><b id="sHoopy">0</b><span>Sin Hoopy</span></div>
+    <div class="stat"><b id="sCol">0</b><span>Colombianos</span></div>
+    <div class="stat"><b id="sEmailOTA">0</b><span>Email de Booking / OTA - no es real</span></div>
+    <div class="stat"><b id="sDoc">0</b><span>Sin documento / N° incompleto</span></div>
+    <div class="stat red"><b id="sTransMal">0</b><span>Pagos que NO cuadran</span></div>
+    <div class="stat red"><b id="sAutMal">0</b><span>AUT incorrectos</span></div>
+  </div>
+  <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+    <div style="flex:1;background:#e8f5e9;padding:12px;border-radius:10px;text-align:center"><small>Total Cloudbeds del mes</small><br><b id="sumCloud" style="font-size:20px">$0</b></div>
+    <div style="flex:1;background:#e3f2fd;padding:12px;border-radius:10px;text-align:center"><small>Total Banco del mes</small><br><b id="sumBanco" style="font-size:20px">$0</b></div>
+    <div style="flex:1;background:#ffebee;padding:12px;border-radius:10px;text-align:center"><small>Diferencia del mes (Cloud - Banco)</small><br><b id="difMes" style="font-size:20px;color:#c62828">$0</b><br><small id="difTxt">Si no es $0, hay plata sin cuadrar</small></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="tabs">
+    <button id="tabResBtn" class="active" onclick="mostrarTab('res')">📋 Reservas del mes</button>
+    <button id="tabTransBtn" onclick="mostrarTab('trans')">🧾 Pagos del mes - Cloudbeds vs Banco</button>
+  </div>
+  <input id="buscador" placeholder="🔍 Buscar nombre, documento, email, reserva, AUT, voucher..." style="width:100%;padding:10px;border-radius:20px;border:1px solid #ddd;margin-top:10px" oninput="render()">
+  <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+    <select id="fFiltro" onchange="render()"><option value="todos">Todos</option><option value="problemas">Solo con problemas</option><option value="sinCerrar">Solo sin cerrar</option><option value="ok">Solo OK</option><option value="emailOTA">Solo email Booking / OTA</option><option value="sinDoc">Solo sin documento</option></select>
+  </div>
+
+  <div id="panelRes" style="overflow-x:auto;margin-top:10px">
+    <table><thead><tr><th>Reserva</th><th>Huésped</th><th>Ingreso</th><th>Salida</th><th>Documento / N°</th><th>Email</th><th>Tel</th><th>Canal</th><th>Estado</th><th>Hoopy</th><th>ALERTAS DEL MES</th></tr></thead><tbody id="tbodyRes"></tbody></table>
+  </div>
+  <div id="panelTrans" style="overflow-x:auto;margin-top:10px;display:none">
+    <table><thead><tr><th>Reserva</th><th>Fecha</th><th>AUT Cloudbeds</th><th>AUT Banco</th><th>Voucher Banco</th><th>Valor Cloudbeds</th><th>Valor Banco</th><th>Resultado</th></tr></thead><tbody id="tbodyTrans"></tbody></table>
+  </div>
+  <p style="font-size:12px;color:#888;text-align:center">Si hay 1 en rojo, el mes NO está cerrado. No entregues el cierre hasta dejar todo en ✅ OK.</p>
+</div>
+
+<script>
+let rawRes=[], rawEst=[], rawHoopy=[], transC=[], transB=[];
+let datosMes=[], datosPagos=[];
+function leer(file, cb){
+  let r=new FileReader();
+  r.onload=e=>{
+    let wb;
+    if(file.name.toLowerCase().endsWith('.csv')) wb=XLSX.read(e.target.result,{type:'string'});
+    else wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+    let hoja=wb.SheetNames[0];
+    wb.SheetNames.forEach(n=>{let ws=wb.Sheets[n]; let ref=ws['!ref']||'A1:A1'; if(XLSX.utils.decode_range(ref).e.r>10) hoja=n;});
+    let ws=wb.Sheets[hoja];
+    let matriz=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});
+    let filaEnc=-1, cols=[];
+    for(let i=0;i<Math.min(15,matriz.length);i++){ let t=matriz[i].join(' ').toLowerCase(); if(t.includes('reserva')||t.includes('guest')||t.includes('nombre')||t.includes('arrival')||t.includes('check')||t.includes('aut')||t.includes('valor')||t.includes('total')){filaEnc=i; cols=matriz[i]; break;} }
+    if(filaEnc==-1){filaEnc=0; cols=matriz[0];}
+    let out=[];
+    for(let rr=filaEnc+1; rr<matriz.length; rr++){ let o={}; cols.forEach((c,ci)=>{if(c) o[String(c).toLowerCase().trim()]=matriz[rr][ci]||'';}); if(Object.values(o).join('').trim()!=='') out.push(o); }
+    cb(out, cols);
+  };
+  if(file.name.toLowerCase().endsWith('.csv')) r.readAsText(file); else r.readAsArrayBuffer(file);
+}
+function buscar(o, palabras){ for(let p of palabras){ for(let k in o){ if(k.includes(p)) return o[k]; } } return ''; }
+document.getElementById('fRes').addEventListener('change', function(){ leer(this.files[0], (rows,cols)=>{ rawRes=rows; document.getElementById('mRes').innerText='✅ '+rows.length+' filas'; document.getElementById('debug').innerText='RESERVAS - Columnas encontradas:\n'+cols.join(' | '); }); });
+document.getElementById('fEst').addEventListener('change', function(){ leer(this.files[0], (rows,cols)=>{ rawEst=rows; document.getElementById('mEst').innerText='✅ '+rows.length+' filas'; }); });
+document.getElementById('fHoopy').addEventListener('change', function(){ leer(this.files[0], (rows)=>{ rawHoopy=rows; document.getElementById('mHoopy').innerText='✅ '+rows.length+' filas'; }); });
+document.getElementById('fTransC').addEventListener('change', function(){ leer(this.files[0], (rows,cols)=>{ transC=rows; document.getElementById('mTC').innerText='✅ '+rows.length+' pagos'; document.getElementById('debug').innerText+='\n\nTRANS CLOUDBEDS - Columnas:\n'+cols.join(' | '); }); });
+document.getElementById('fTransB').addEventListener('change', function(){ leer(this.files[0], (rows,cols)=>{ transB=rows; document.getElementById('mTB').innerText='✅ '+rows.length+' movimientos'; document.getElementById('debug').innerText+='\n\nBANCO - Columnas:\n'+cols.join(' | '); }); });
+
+function analizarMes(){
+  let mes = document.getElementById('mes').value; // 2026-11
+  document.getElementById('mesLabel').innerText = ' - ' + mes;
+  let base = rawRes.length ? rawRes : rawEst;
+  if(!base.length) return alert('Primero sube el Informe de Reservas del MES completo');
+  // Quitar duplicados por ID Reserva + Nombre para no contar 2 veces titulares + acompañantes
+  let vistos = new Set();
+  datosMes = [];
+  base.forEach(r=>{
+    let id = String(buscar(r, ['reservation id','id reserva','reserva','booking','confirmation'])).trim();
+    let nombre = String(buscar(r, ['guest name','nombre','huesped','guest','titular'])).trim();
+    let clave = id + '|' + nombre.toLowerCase();
+    if(vistos.has(clave)) return; vistos.add(clave);
+    let ingreso = buscar(r, ['arrival','fecha ingreso','check-in','check in','llegada','fecha entrada']);
+    let salida = buscar(r, ['departure','fecha salida','check-out','check out']);
+    // Filtro por mes: solo si ingreso está dentro del mes seleccionado
+    if(mes && ingreso){
+      let d = new Date(ingreso);
+      if(!isNaN(d)){
+        let mesIng = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+        if(mesIng !== mes) return;
+      }
+    }
+    let doc = buscar(r, ['document','pasaporte','passport','cedula','identification']);
+    let numDoc = buscar(r, ['document number','numero documento','n° documento','num doc','passport number']);
+    let email = String(buscar(r, ['email','correo','guest email'])).trim();
+    let tel = buscar(r, ['telefono','phone','celular','mobile']);
+    let canal = buscar(r, ['canal','source','channel','origin','fuente']);
+    let pais = buscar(r, ['pais','country','nacionalidad','nationality']);
+    let estado = buscar(r, ['estado','status']);
+    let numFinal = numDoc || doc;
+    let alertas=[];
+    if(!nombre) alertas.push('FALTA NOMBRE');
+    if(!ingreso) alertas.push('FALTA FECHA INGRESO');
+    if(!salida) alertas.push('FALTA FECHA SALIDA');
+    if(ingreso && salida){ let f1=new Date(ingreso), f2=new Date(salida); if(!isNaN(f1)&&!isNaN(f2)&&f2<=f1) alertas.push('SALIDA ANTES O IGUAL A INGRESO'); }
+    if(!numFinal || String(numFinal).trim().length<5) alertas.push('FALTA / INCOMPLETO N° DOCUMENTO');
+    if(!email) alertas.push('FALTA EMAIL');
+    else { let em=email.toLowerCase(); if(em.includes('booking.com')||em.includes('guest.booking')||em.includes('noreply')||em.includes('expedia')||em.includes('no email')) alertas.push('EMAIL DE BOOKING / OTA - NO ES REAL'); if(!em.includes('@')) alertas.push('EMAIL MAL ESCRITO'); }
+    if(!tel || String(tel).trim().length<7) alertas.push('FALTA TELÉFONO');
+    if(!canal) alertas.push('SIN FUENTE / CANAL');
+    if(pais && String(pais).toLowerCase().includes('colombia') && canal && String(canal).toLowerCase().includes('booking')) alertas.push('FUENTE MAL PUESTA - NACIONALES');
+    let fSal=new Date(salida); let sinCerrar=false;
+    if(!isNaN(fSal) && fSal < new Date() && (String(estado).toLowerCase().includes('hospedado')||String(estado).toLowerCase().includes('reserv')||String(estado).toLowerCase().includes('confirm')||String(estado).toLowerCase().includes('in-house')||!estado)){ alertas.push('⚠️ SIN CERRAR - SALIDA YA PASÓ'); sinCerrar=true; }
+    let hoopy='No';
+    if(rawHoopy.length){
+      let enc = rawHoopy.some(h=>{ let hn=String(buscar(h,['nombre','guest','huesped'])).toLowerCase(); let hd=String(buscar(h,['document','pasaporte','cedula'])); return (hn && nombre && hn.includes(nombre.split(' ')[0].toLowerCase())) || (hd && numFinal && hd===String(numFinal)); });
+      if(enc) hoopy='Sí'; else alertas.push('SIN HOOPY');
+    }
+    datosMes.push({id, nombre: nombre||'Sin nombre', ingreso, salida, doc, numFinal, email, tel, canal, pais, estado, hoopy, alertas, sinCerrar});
+  });
+
+  // PAGOS DEL MES
+  datosPagos=[];
+  let mapaBanco={};
+  transB.forEach(b=>{
+    let aut=String(buscar(b,['aut','autorizacion','authorization','auth'])).trim();
+    let res=String(buscar(b,['reserva','booking','reservation','id'])).trim();
+    let val=Number(String(buscar(b,['valor','monto','total','amount'])).replace(/[^0-9.-]/g,''))||0;
+    let vou=buscar(b,['voucher','comprobante','referencia','reference']);
+    if(aut) mapaBanco['AUT_'+aut]={aut,res,valor:val,voucher:vou};
+    if(res) mapaBanco['RES_'+res]={aut,res,valor:val,voucher:vou};
+  });
+  let sumC=0, sumB=0;
+  transC.forEach(c=>{
+    let res=String(buscar(c,['reserva','booking','reservation','id'])).trim();
+    let aut=String(buscar(c,['aut','autorizacion','authorization','auth'])).trim();
+    let fecha=buscar(c,['fecha','date','fecha servicio','service date']);
+    let val=Number(String(buscar(c,['valor','monto','total','amount'])).replace(/[^0-9.-]/g,''))||0;
+    // Filtro por mes en pagos también
+    if(mes && fecha){ let d=new Date(fecha); if(!isNaN(d)){ let m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); if(m!==mes) return; } }
+    sumC+=val;
+    let banco=mapaBanco['AUT_'+aut] || mapaBanco['RES_'+res] || null;
+    let resTxt='', clase='verde';
+    if(!banco){ resTxt='❌ NO APARECE EN BANCO - SIN VOUCHER'; clase='rojo'; }
+    else {
+      sumB+=banco.valor;
+      let autOk = banco.aut===aut && aut!=='';
+      let valOk = banco.valor===val;
+      if(!autOk) resTxt+='❌ AUT NO COINCIDE (Cloud: '+aut+' / Banco: '+banco.aut+') ';
+      if(!valOk) resTxt+='❌ VALOR NO COINCIDE (Cloud: '+val+' / Banco: '+banco.valor+') ';
+      if(autOk && valOk) resTxt='✅ OK - AUT Y VALOR IGUAL AL BANCO';
+      else clase='rojo';
+    }
+    if(!aut){ resTxt+=' | FALTA AUT'; clase='rojo'; }
+    datosPagos.push({res, fecha, autC:aut, autB: banco?banco.aut:'-', voucher: banco?banco.voucher:'-', valC:val, valB: banco?banco.valor:'-', resTxt, clase});
+  });
+  // Si banco tiene movimientos que no están en Cloudbeds, también avisar
+  // Resumen
+  document.getElementById('sTotal').innerText=datosMes.length;
+  document.getElementById('sProb').innerText=datosMes.filter(d=>d.alertas.length).length;
+  document.getElementById('sOk').innerText=datosMes.filter(d=>!d.alertas.length).length;
+  document.getElementById('sSinCerrar').innerText=datosMes.filter(d=>d.sinCerrar).length;
+  document.getElementById('sHoopy').innerText=datosMes.filter(d=>d.hoopy==='No').length;
+  document.getElementById('sCol').innerText=datosMes.filter(d=>String(d.pais).toLowerCase().includes('colombia')).length;
+  document.getElementById('sEmailOTA').innerText=datosMes.filter(d=>d.alertas.join(' ').includes('BOOKING / OTA')).length;
+  document.getElementById('sDoc').innerText=datosMes.filter(d=>d.alertas.join(' ').includes('DOCUMENTO')).length;
+  document.getElementById('sTransMal').innerText=datosPagos.filter(d=>d.clase==='rojo').length;
+  document.getElementById('sAutMal').innerText=datosPagos.filter(d=>d.resTxt.includes('AUT')).length;
+  document.getElementById('sumCloud').innerText='$'+sumC.toLocaleString('es-CO');
+  // Suma banco total real
+  let sumBancoReal=0; Object.values(mapaBanco).forEach(v=>{ sumBancoReal+=v.valor; });
+  // Evitar doble conteo por mapa doble, usar sumB si hay datosPagos, si no usar sumBancoReal
+  let totalBanco = datosPagos.length ? sumB : 0;
+  document.getElementById('sumBanco').innerText='$'+totalBanco.toLocaleString('es-CO');
+  document.getElementById('difMes').innerText='$'+(sumC-totalBanco).toLocaleString('es-CO');
+  document.getElementById('difTxt').innerText = (sumC-totalBanco===0) ? '✅ Mes cuadrado' : '⚠️ Revisa los pagos en rojo';
+  render();
+}
+function mostrarTab(t){
+  document.getElementById('panelRes').style.display = t==='res'?'block':'none';
+  document.getElementById('panelTrans').style.display = t==='trans'?'block':'none';
+  document.getElementById('tabResBtn').className = t==='res'?'active':'';
+  document.getElementById('tabTransBtn').className = t==='trans'?'active':'';
+}
+function render(){
+  let q=document.getElementById('buscador').value.toLowerCase();
+  let f=document.getElementById('fFiltro').value;
+  let html='';
+  datosMes.filter(d=>{
+    if(q && !(d.nombre.toLowerCase().includes(q)||String(d.id).toLowerCase().includes(q)||String(d.email).toLowerCase().includes(q)||String(d.numFinal).toLowerCase().includes(q))) return false;
+    if(f==='problemas' && !d.alertas.length) return false;
+    if(f==='sinCerrar' && !d.sinCerrar) return false;
+    if(f==='ok' && d.alertas.length) return false;
+    if(f==='emailOTA' && !d.alertas.join(' ').includes('BOOKING / OTA')) return false;
+    if(f==='sinDoc' && !d.alertas.join(' ').includes('DOCUMENTO')) return false;
+    return true;
+  }).forEach(d=>{
+    html+=`<tr><td>${d.id}</td><td>${d.nombre}</td><td>${d.ingreso}</td><td>${d.salida}</td><td>${d.doc} / ${d.numFinal}</td><td>${d.email}</td><td>${d.tel}</td><td>${d.canal}</td><td>${d.estado}</td><td>${d.hoopy}</td><td class="${d.alertas.length?'rojo':'verde'}">${d.alertas.length?d.alertas.join(' | '):'✅ OK'}</td></tr>`;
+  });
+  document.getElementById('tbodyRes').innerHTML=html;
+  let html2='';
+  datosPagos.filter(p=>{
+    if(q && !(String(p.res).toLowerCase().includes(q)||String(p.autC).toLowerCase().includes(q)||String(p.voucher).toLowerCase().includes(q))) return false;
+    return true;
+  }).forEach(p=>{
+    html2+=`<tr><td>${p.res}</td><td>${p.fecha}</td><td>${p.autC}</td><td>${p.autB}</td><td>${p.voucher}</td><td>${p.valC}</td><td>${p.valB}</td><td class="${p.clase}">${p.resTxt}</td></tr>`;
+  });
+  document.getElementById('tbodyTrans').innerHTML=html2;
+}
+function exportarMes(){
+  if(!datosMes.length) return alert('Primero dale Analizar Todo el Mes');
+  let ws1=XLSX.utils.json_to_sheet(datosMes.map(d=>({Reserva:d.id,Nombre:d.nombre,Ingreso:d.ingreso,Salida:d.salida,Documento:d.numFinal,Email:d.email,Telefono:d.tel,Canal:d.canal,Estado:d.estado,Hoopy:d.hoopy,Alertas:d.alertas.join(' | ')})));
+  let ws2=XLSX.utils.json_to_sheet(datosPagos.map(p=>({Reserva:p.res,Fecha:p.fecha,AUT_Cloudbeds:p.autC,AUT_Banco:p.autB,Voucher:p.voucher,Valor_Cloudbeds:p.valC,Valor_Banco:p.valB,Resultado:p.resTxt})));
+  let wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws1,'Reservas Mes'); XLSX.utils.book_append_sheet(wb,ws2,'Pagos Mes');
+  XLSX.writeFile(wb,'VIVI-MENSUAL-'+document.getElementById('mes').value+'.xlsx');
+}
+</script>
+</body>
+</html>
